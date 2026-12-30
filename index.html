@@ -1,0 +1,104 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>星宸飞行日记 · 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#233e36;background:#f6faf5;font:16px/1.55 system-ui,"PingFang SC",sans-serif}main{max-width:900px;margin:auto;padding:16px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:14px}h1,h2,p{margin:0}h1{font-size:clamp(19px,4vw,26px);letter-spacing:1px}h2{font-size:19px}small,.sub{font-size:14px;color:#526e62}button,label{border:0;background:#e5f1e8;color:#215543;font:bold 14px system-ui;padding:10px 15px;border-radius:24px;cursor:pointer}button:hover,label:hover{filter:brightness(.95)}button:disabled{cursor:wait}section,article,dialog{background:white;border:1px solid #deebe1;border-radius:24px;overflow:hidden;box-shadow:0 6px 20px #244c3910}#field{background:linear-gradient(#c5ecd7,#eff8d6);position:relative}svg{display:block;width:100%;max-height:44vh}#result{position:absolute;left:50%;top:5%;transform:translateX(-50%);text-align:center;white-space:nowrap;font-size:15px;background:#ffffffce;padding:5px 15px;border-radius:19px;pointer-events:none;font-weight:800}#result small{display:block;font-weight:500}.teams{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:16px 20px 10px}.team strong{font-size:20px}.meter{background:#e9f0ea;height:14px;border-radius:12px;margin:7px 0}.fill{height:100%;border-radius:inherit;background:repeating-linear-gradient(115deg,#ffce50 0 10px,#ffda70 10px 20px);transition:width .45s}.primary{background:#215c49;color:white;padding:14px;font-size:16px;width:100%;border-radius:16px}.actions{padding:6px 18px 16px}nav{margin:14px 0;overflow:auto}nav button{flex:1;background:transparent;white-space:nowrap;padding:11px 6px}nav .on{background:#dcefe1}article,dialog{padding:20px}dialog{width:min(92%,460px);color:inherit;max-height:85vh;overflow:auto}dialog::backdrop{background:#19392f77}.item{border-top:1px dashed #dce6df;padding:13px 0;margin-top:9px}.tag{font-size:13px;color:#25684d;background:#e2f4dd;border-radius:10px;padding:3px 7px}.spark{position:fixed;z-index:4;color:#ffc52c;pointer-events:none;text-shadow:0 1px 3px #ba7e16;line-height:1}.orb{display:grid;place-items:center;width:80px;height:80px;background:#ffdb59;clip-path:polygon(50% 0,66% 29%,100% 37%,76% 62%,82% 100%,50% 83%,18% 100%,24% 62%,0 37%,34% 29%);color:#563b0a;font-size:20px;font-weight:900;text-shadow:none}footer{text-align:center;padding:14px;color:#63776e;font-size:13px}p{margin-top:8px}#log{line-height:1.7}label{display:inline-block;margin:10px 0}input{display:none}
+@media(max-width:520px){main{padding:10px}article{padding:14px}.teams{padding:12px;gap:14px}.team strong{font-size:17px}.team small,#result small{font-size:12px}.actions{padding:4px 12px 12px}nav{gap:2px;margin:8px 0}header button{padding:9px}#result{font-size:14px}}
+</style>
+<main><header><div><h1>🐼 星宸飞行日记</h1><small>3D · 拖动旋转，双指或滚轮缩放</small></div><button onclick="rules()">比赛规则</button></header>
+<section><div id=field>
+<canvas id=world style="display:block;width:100%;height:clamp(280px,65vw,470px);touch-action:none;cursor:grab"></canvas><span id=sun></span><div id=result aria-live=polite>第 2 天 / 共 3 天<small>满 100 能量自动起飞</small></div></div>
+<div class=row style="padding:10px 12px 0"><button onclick="view(0)">★ 看熊猫</button><button onclick="view(-1)">重置视角</button><button onclick="view(1)">☾ 看熊猫</button></div><div class=teams><div class=team><div class=row><b>★ 星星队</b><span class=tag>我的队</span></div><strong id=pos></strong><div class=meter id=meter><div id=fill class=fill></div></div><small id=energy></small></div>
+<div class=team><div class=row><b>☾ 月亮队</b><span class=tag>150 人</span></div><strong>累计 25 格</strong><div class=meter><div class=fill style="width:60%"></div></div><small>60 / 100 能量</small></div></div>
+<div class=actions><button class=primary id=win onclick="victory()">✦ 模拟游戏胜利　充能 +10</button></div></section>
+<nav id=nav></nav><article id=panel></article><footer>互动原型 · 本机演示数据 · 不消耗真实积分　<button onclick="resetDemo()">重置体验</button></footer></main>
+<dialog id=modal><div class=row><h2 id=title></h2><button onclick="modal.close()">关闭</button></div><div id=content></div></dialog>
+<script>
+const $=id=>document.getElementById(id), sleep=t=>new Promise(r=>setTimeout(r,t)), key='xcPanda3D'
+let state={p:27,e:90,logs:[[2,'14:06:03','14:06:04',23,4],[2,'11:28:12','11:28:13',20,3],[1,'21:12:20','21:12:21',16,4],[1,'19:00:03','19:00:04',12,4],[1,'17:21:01','17:21:02',9,3],[1,'14:20:20','14:20:21',6,3],[1,'12:10:22','12:10:23',3,3],[1,'09:18:55','09:18:56',0,3]],tasks:[0,0],points:40,balance:40,tickets:2,redeemed:false}
+try{state=JSON.parse(localStorage.getItem(key))||state}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
+function resetDemo(){if(!busy){try{localStorage.removeItem(key)}catch{}location.reload()}}
+let busy=false,page=0
+const cv=$('world'),ctx=cv.getContext('2d'),{sin,cos,PI}=Math
+let yaw=0,pitch=.59,zoom=1,N=state.p,H=0,W,T,K,anchor=[0,0],pointer=new Map(),focus=-1
+function place(n,h=0){N=n;H=h/16;paint()}
+function project(x,y,z){
+let a=x*cos(yaw)-z*sin(yaw),b=x*sin(yaw)+z*cos(yaw)
+return [W/2+(a-anchor[0])*K,T*.55+((.64-y)*cos(pitch)+b*sin(pitch)-anchor[1])*K, b*cos(pitch)+y*sin(pitch)]}
+function spot(n,i){let a=(n-2)*PI/6,r=5+(N%12===1?(i?-.83:.83):0);return [r*sin(a),i?0:H,r*cos(a)]}
+function paint(){
+W=cv.clientWidth;T=cv.clientHeight;if(!W||!T)return
+let d=Math.min(2,devicePixelRatio||1);if(cv.width!==Math.round(W*d)||cv.height!==Math.round(T*d)){cv.width=Math.round(W*d);cv.height=Math.round(T*d)}
+ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,W,T)
+K=Math.min(W/13.6,T/(11.6*sin(pitch)+3.7))*zoom;anchor=[0,0]
+if(focus>=0){let [x,y,z]=spot(focus?25:N,focus),[u,v]=project(x,y+1.25,z);anchor=[(u-W/2)/K,(v-T*.55)/K]}
+let list=[],ellipse=(x,y,r,h,c,line)=>{ctx.beginPath();ctx.ellipse(x,y,r,h,0,0,PI*2);ctx.fillStyle=c;ctx.fill();if(line){ctx.strokeStyle=line;ctx.lineWidth=1.7;ctx.stroke()}}
+function ball(x,y,z,r,colors,s=1,order=0){let [u,v,b]=project(x,y,z);list.push([b+order,()=>{let R=r*K,g=ctx.createRadialGradient(u-R*.34,v-R*.44,0,u,v,R);g.addColorStop(0,colors[0]);g.addColorStop(.78,colors[1]);g.addColorStop(1,colors[2]);ellipse(u,v,R,R*s,g)}])}
+let snow=['#fff','#fffcf1','#cccfc6'],ink=['#51535a','#282930','#15181d'],gold=['#fffbc1','#ffd454','#db8830'],leaf=['#cdf797','#81c784','#489774']
+for(let i=0;i<10;i++){let x=(i*193%433)/433*W,y=(i*137%283)/283*T;for(let j=-1;j<=1;j++)ellipse(x+j*25,y+Math.abs(j)*9,j?26:28,j?14:24,'#ffffff70')}
+for(let i=0;i<12;i++){let a=i*PI/6;ball(2.53*sin(a),-1,2.53*cos(a),.97,leaf,.84)}
+ball(0,-.9,0,3.13,leaf,.32)
+for(let i=0;i<9;i++){let a=i*2.4,x=2.34*sin(a),z=2.34*cos(a);ball(x,-.06,z,.35,leaf,1.55);ball(x,.44,z,.26,leaf,1.4);ball(x+.25,.03,z,.13,gold)}
+function sign(x,y,z,s,r,off=0){let [u,v,b]=project(x,y,z);list.push([b+off,()=>{ctx.font='900 '+K*r+'px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=K*.045;ctx.strokeStyle='#b47324';ctx.strokeText(s,u,v+2);ctx.fillStyle='#ffda50';ctx.fillText(s,u,v)}])}
+sign(0,.91,0,'★',2.14,.5)
+for(let i=0;i<12;i++){
+let [x,y,z]=spot(i,false);x=5*sin((i-2)*PI/6);z=5*cos((i-2)*PI/6)
+let [u,v,b]=project(x,0,z),r=.96*K
+list.push([b-.12,()=>{ellipse(u,v+K*.15,r,r*sin(pitch),'#89b6a955','#ffffff90');ellipse(u,v,r,r*sin(pitch),'#ffffff6b','#fff');ctx.fillStyle='#376754';ctx.font='bold '+Math.max(12,K*.43)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(i||12,u,v)}])
+}
+let center=project(0,-.1,0);ellipse(...center.slice(0,2),5*K,5*K*sin(pitch),'transparent','#ffffffcc')
+for(let i=0;i<2;i++){
+let [x,y,z]=spot(i?25:N,i),a=i?.24:-.24
+let f=(X,Y,Z,R,c,h=1,o=0)=>ball(x+X*cos(a)+Z*sin(a),y+Y,z+Z*cos(a)-X*sin(a),R,c,h,o)
+f(0,.64,0,.61,snow);f(0,1.51,0,.89,snow,.9);f(0,.98,0,.58,gold,.31)
+for(let j of [-1,1]){
+f(.62*j,2.02,-.07,.295,ink);f(j*.57,.67,.07,.245,ink,1.36);f(.36*j,.23,.35,.25,ink)
+f(.324*j,1.57,.769,.223,ink,1.23);f(.29*j,1.6,.967,.055,snow);f(.545*j,1.33,.689,.09,gold,.5)}
+f(0,1.39,.893,.105,ink,.72);f(0,1.26,.89,.049,ink)
+sign(x+.57*cos(a)+.36*sin(a),y+2.12,z+.36*cos(a)-.57*sin(a),i?'☾':'★',.73,.3)
+if(!i){let [u,v]=project(x,y+1.5,z);$('sun').style.cssText='position:absolute;left:'+u+'px;top:'+v+'px'}
+}
+list.sort((a,b)=>a[0]-b[0]).forEach(q=>q[1]())
+}
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),gap=()=>{let [a,b]=pointer.values();return Math.hypot(a.x-b.x,a.y-b.y)||1}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pointer.set(e.pointerId,e)}
+cv.onpointermove=e=>{let p=pointer.get(e.pointerId);if(!p)return
+if(pointer.size===2){let g=gap();pointer.set(e.pointerId,e);zoom=clamp(zoom*gap()/g,.68,3.6)}
+else{yaw+=(e.x-p.x)*.012;pitch=clamp(pitch+(e.y-p.y)*.007,.24,1.26);pointer.set(e.pointerId,e)}paint()}
+cv.onlostpointercapture=e=>pointer.delete(e.pointerId)
+cv.onwheel=e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.001),.68,3.6);paint()}
+function view(i){focus=i;zoom=i<0?1:2.65;yaw=0;pitch=i<0?.59:.28;paint()}
+new ResizeObserver(paint).observe(cv)
+function board(){place(state.p);$('pos').textContent='累计 '+state.p+' 格';$('energy').textContent=state.e+' / 100 能量';$('fill').style.width=state.e+'%'}
+function spark(x,y,orb=false){let s=document.createElement('div');s.className='spark'+(orb?' orb':'');s.textContent=orb?'+10':'✦';s.style.left=x+'px';s.style.top=y+'px';document.body.append(s);return s}
+function burst(el){let r=el.getBoundingClientRect();for(let i=0;i<18;i++){let a=i*Math.PI/9,s=spark(r.x+r.width/2,r.y+r.height/2),d=36+Math.random()*65;s.animate([{transform:'scale(.4)'},{transform:'translate('+Math.cos(a)*d+'px,'+Math.sin(a)*d+'px) scale(1.6)',opacity:0}],{duration:800,easing:'ease-out'}).onfinish=()=>s.remove()}}
+function say(a,b){$('result').innerHTML=a+'<small>'+b+'</small>'}
+const time=()=>new Date().toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})
+async function victory(){
+if(busy)return;busy=true;view(-1);$('win').disabled=true;$('field').scrollIntoView({block:'nearest'});say('挑战成功！','为星星队充能');burst($('result'));await sleep(450)
+let r=$('result').getBoundingClientRect(),t=$('meter').getBoundingClientRect(),x=r.x+r.width/2-40,y=r.y+r.height/2-40,s=spark(x,y,true),dx=t.right-40-x,dy=t.y-34-y
+await s.animate([{transform:'scale(.2)'},{transform:'translateY(-54px) scale(1.2)'},{transform:'translate('+dx+'px,'+dy+'px) scale(.35) rotate(360deg)'}],{duration:1150,easing:'ease-in-out'}).finished;s.remove()
+state.e+=10;board();burst($('meter'));say('充能 +10','星星队收到啦！');let at=time()
+if(state.e>=100){
+$('meter').animate([{boxShadow:'0 0 0 0 #ffd648'},{boxShadow:'0 0 25px 9px #ffd648'},{boxShadow:'none'}],1100)
+await sleep(650);say('能量已满！','熊猫准备起飞');await sleep(750)
+let move=3+Math.floor(Math.random()*2),start=state.p,fly=time();state.e-=100;state.p+=move;state.logs.unshift([2,at,fly,start,move]);save()
+say('自动飞行中','本次前进 '+move+' 格')
+for(let j=0;j<move;j++)for(let k=1;k<=16;k++){place(start+j+k/16,22*Math.sin(Math.PI*k/16));await sleep(23)}
+board();burst($('sun'));say('飞了 '+move+' 格！','落在第 '+(state.p%12||12)+' 格');render()
+}else save()
+busy=false;$('win').disabled=false
+}
+function openBox(a,b){$('title').textContent=a;$('content').innerHTML=b;$('modal').showModal()}
+function rules(){openBox('三日飞行赛','<p>约 300 人均分两队，三天内固定队伍。每队一只熊猫，星星和月亮发卡代表队伍。</p><p>每天轮博、增评各可提交一次截图。每项通过得 10 分和 1 张游戏券。每局用 1 张券，获胜给本队充能 10 点。</p><p>每满 100 点立即自动飞 3 格，另有一半机会多飞 1 格。每圈 12 格，跨圈继续累计。第 3 天结束累计格数高的队获胜，同格比较剩余能量，再相同则并列。</p><p>冠军队获得专属荣誉和实物周边，款式、数量和发放范围待定。个人榜按累计积分排名，兑换只扣余额。</p><p>演示固定在第 2 天，模拟胜利不限次数。新增记录使用北京时间，历史为样例。</p>')}
+function render(){
+$('nav').innerHTML=['飞行日记','今日任务','游戏屋','个人榜'].map((n,i)=>'<button class="'+(i===page?'on':'')+'" onclick="page='+i+';render()">'+n+'</button>').join('')
+let a=''
+if(!page)a='<div class=row><h2>★ 我队飞行日记</h2><small>共 '+state.logs.length+' 次飞行</small></div><p class=sub>离线回顾 · 第 2 天 08:00 至 14:10（示例）<br>你离开期间，星星队飞了 2 次，共前进 7 格。</p>'+state.logs.map(([day,u,v,p,n])=>'<div class=item><div class=row><b>第 '+day+' 天　飞行 +'+n+' 格</b><span class=tag>落在第 '+((p+n)%12||12)+' 格</span></div><p class=sub>'+u+'　完成充能 100 / 100<br>'+v+'　自动起飞 · 累计 '+p+' 格 → '+(p+n)+' 格</p></div>').join('')
+if(page===1)a='<h2>今日任务</h2><p class=sub>每项 10 积分 + 1 张游戏券。仅模拟核验，图片留在本机，请用测试图。</p>'+state.tasks.map((n,i)=>'<div class=item><b>个人博 · '+(i?'增评':'轮博')+'</b><p>'+(!n?'<label>选择截图<input type=file accept="image/*" onchange="if(this.files.length)task('+i+',1)"></label>':n===1?'待审核　<button onclick="task('+i+',2)">模拟审核通过</button>':'已通过 · 奖励已到账')+'</p></div>').join('')
+if(page===2)a='<h2>魏子宸主题游戏屋</h2><p>我的游戏券　'+state.tickets+' 张</p>'+[1,2,3,4].map(i=>'<div class="row item"><b>✦　小游戏 0'+i+'</b><small>玩法待定</small></div>').join('')+'<p class=sub>可用赛道下方的按钮预览胜利特效。</p>'
+if(page===3)a='<h2>个人星光榜</h2><p>累计 '+state.points+' 分　可用 '+state.balance+' 分</p>'+[['竹竹',60],['团团',50],['我',state.points],['小栗',30]].sort((a,b)=>b[1]-a[1]).map(([name,p],i,arr)=>'<div class="item row"><b>#'+(arr.findIndex(x=>x[1]===p)+1)+'　'+name+'</b>'+p+' 分</div>').join('')+'<button onclick="exchange()" '+(state.redeemed?'disabled':'')+'>'+(state.redeemed?'已模拟兑换 · 排名不变':'模拟兑换纪念小卡 · 30 分')+'</button>'
+$('panel').innerHTML=a}
+function task(i,n){if(state.tasks[i]!==n-1)return;state.tasks[i]=n;if(n===2){state.points+=10;state.balance+=10;state.tickets++}save();render()}
+function exchange(){if(!state.redeemed&&state.balance>=30){state.balance-=30;state.redeemed=true;save();render()}}
+board();render()
+</script></html>
